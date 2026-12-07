@@ -44,6 +44,20 @@ in CI.
 The PHP version comes from your `composer.json` `require.php` (setup-php on
 GitHub, the `laravelsail/php{XY}-composer` image on Bitbucket).
 
+### Shared checks (GitHub)
+
+A project that requires both `laravel/pint` and `larastan/larastan` gets a
+`checks` job instead of the lint job. It calls the reusable
+[`laravel-checks`](https://github.com/IGNE-Agency/github-workflows) workflow,
+which runs `pint --test` and `phpstan analyse` with the project's own
+`pint.json` and `phpstan.neon`. The deploys wait for it like any other check.
+
+`pipeline.shared_checks` names the workflow (default
+`IGNE-Agency/github-workflows/.github/workflows/laravel-checks.yml@v1`). That
+repository is private to the IGNE-Agency organisation: a repository elsewhere
+sets `shared_checks` to `null`, which keeps the lint job. Bitbucket always
+runs `lint.sh`.
+
 ## Deploys
 
 Deploys are **environment-scoped**: `boot-up.pipeline.branches` maps each branch
