@@ -360,6 +360,11 @@ return [
         //   false — never offer it, even with Nova installed
         'composer_auth' => env('BOOT_UP_PIPELINE_COMPOSER_AUTH'),
 
+        // GitHub only: the reusable workflow that runs Pint and Larastan as one
+        // `checks` job in place of the Pint-only lint job. Used when the project
+        // requires laravel/pint and larastan/larastan; null keeps the lint job.
+        'shared_checks' => 'IGNE-Agency/github-workflows/.github/workflows/laravel-checks.yml@v1',
+
         // Extra steps injected into the generated pipeline jobs. Each is
         // spliced into its 'job' anchor (lint/build/test/deploy) 'before' or
         // 'after' that job's own step. Reruns are idempotent — the pipeline is

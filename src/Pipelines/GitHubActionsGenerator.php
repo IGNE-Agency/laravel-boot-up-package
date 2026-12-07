@@ -21,7 +21,9 @@ use Igne\LaravelBootUp\Data\PipelineSecret;
  */
 final class GitHubActionsGenerator implements PipelineGenerator
 {
-    use SharesStandardPipelineShape;
+    use SharesStandardPipelineShape {
+        standardJobs as allStandardJobs;
+    }
 
     public function __construct(private readonly CiScripts $scripts) {}
 
@@ -74,7 +76,7 @@ final class GitHubActionsGenerator implements PipelineGenerator
 
     public function notes(PipelinePlan $plan): array
     {
-        $checks = $plan->pint ? 'Lint, Build and Test' : 'Build and Test';
+        $checks = collect($this->checkJobNames($plan))->join(', ', ' and ');
 
         return [
             "Branch protection: require the {$checks} checks.",
@@ -163,15 +165,85 @@ final class GitHubActionsGenerator implements PipelineGenerator
     }
 
     /**
-     * The lint/build/test status checks — independent parallel jobs so the
-     * failure category is visible at a glance on the pull request.
+     * With shared checks the Pint-only lint job gives way to the shared
+     * workflow's checks job, which also runs Larastan.
+     *
+     * @return list<CiJob>
+     */
+    protected function standardJobs(PipelinePlan $plan): array
+    {
+        if ($plan->sharedChecks === null) {
+            return $this->allStandardJobs($plan);
+        }
+
+        return array_values(array_filter(
+            $this->allStandardJobs($plan),
+            fn (CiJob $job): bool => $job->key !== 'lint',
+        ));
+    }
+
+    /**
+     * The job keys the deploys wait for.
+     *
+     * @return list<string>
+     */
+    private function checkJobKeys(PipelinePlan $plan): array
+    {
+        return [
+            ...$plan->sharedChecks === null ? [] : ['checks'],
+            ...array_map(fn (CiJob $job): string => $job->key, $this->standardJobs($plan)),
+        ];
+    }
+
+    /**
+     * The status-check names branch protection should require.
+     *
+     * @return list<string>
+     */
+    private function checkJobNames(PipelinePlan $plan): array
+    {
+        return [
+            ...$plan->sharedChecks === null ? [] : ['Checks'],
+            ...array_map(fn (CiJob $job): string => $job->name, $this->standardJobs($plan)),
+        ];
+    }
+
+    /**
+     * The status checks — independent parallel jobs so the failure category
+     * is visible at a glance on the pull request.
      */
     private function checkJobs(Lines $yaml, PipelinePlan $plan): void
     {
+        $this->sharedChecksJob($yaml, $plan);
+
         $yaml->each(
             $this->standardJobs($plan),
             fn (Lines $yaml, CiJob $job) => $this->checkJob($yaml, $plan, $job),
         );
+    }
+
+    /**
+     * Pint and Larastan through the shared reusable workflow.
+     */
+    private function sharedChecksJob(Lines $yaml, PipelinePlan $plan): void
+    {
+        if ($plan->sharedChecks === null) {
+            return;
+        }
+
+        $yaml->line('checks:')
+            ->indent(2, function (Lines $yaml) use ($plan): void {
+                $yaml->line('name: Checks')
+                    ->line("uses: {$plan->sharedChecks}")
+                    ->line('with:')
+                    ->indent(2, fn (Lines $yaml) => $yaml->line("php-version: '{$plan->phpVersion}'"));
+
+                if ($plan->composerAuth) {
+                    $yaml->line('secrets:')
+                        ->indent(2, fn (Lines $yaml) => $yaml->line('composer-auth: ${{ secrets.COMPOSER_AUTH }}'));
+                }
+            })
+            ->blank();
     }
 
     private function checkJob(Lines $yaml, PipelinePlan $plan, CiJob $job): void
@@ -210,7 +282,7 @@ final class GitHubActionsGenerator implements PipelineGenerator
             return;
         }
 
-        $needs = $plan->pint ? '[lint, build, test]' : '[build, test]';
+        $needs = '['.implode(', ', $this->checkJobKeys($plan)).']';
 
         foreach ($plan->branchEnvironments as $branch => $environment) {
             $yaml->line("deploy-{$environment}:")
