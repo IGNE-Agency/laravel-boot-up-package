@@ -25,6 +25,7 @@ final class PipelinePlanner
     public function plan(DeployHookHost $host): PipelinePlan
     {
         $nova = $this->composerJson->requires('laravel/nova');
+        $pint = $this->installed('laravel/pint');
 
         return new PipelinePlan(
             // CI needs dev dependencies (the test framework) and must not
@@ -35,10 +36,17 @@ final class PipelinePlanner
             // explicit setting it defaults to on for Nova projects (the one
             // private dependency we can detect) and off otherwise.
             composerAuth: $this->config->composerAuth ?? $nova,
-            pint: $this->composerJson->requires('laravel/pint') || $this->composerJson->requiresDev('laravel/pint'),
+            pint: $pint,
             phpVersion: $this->composerJson->phpVersion(),
             branchEnvironments: $this->config->branchEnvironments,
             host: $host,
+            // The shared workflow runs Pint and Larastan, so it needs both.
+            sharedChecks: $pint && $this->installed('larastan/larastan') ? $this->config->sharedChecks : null,
         );
+    }
+
+    private function installed(string $package): bool
+    {
+        return $this->composerJson->requires($package) || $this->composerJson->requiresDev($package);
     }
 }

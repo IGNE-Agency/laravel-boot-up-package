@@ -326,6 +326,48 @@ test('a project with pint gets a lint check on both providers', function (): voi
     @unlink($fixture);
 });
 
+test('a project with pint and larastan calls the shared checks workflow on github and keeps the lint step on bitbucket', function (): void {
+    $fixture = sys_get_temp_dir().'/boot-up-larastan-composer-'.bin2hex(random_bytes(4)).'.json';
+    file_put_contents($fixture, json_encode([
+        'require-dev' => ['laravel/pint' => '^1.27', 'larastan/larastan' => '^3.0'],
+    ]));
+
+    app()->singleton(ComposerJson::class, fn () => new ComposerJson($fixture));
+
+    $this->artisan('generate:pipeline', ['provider' => 'github', 'host' => 'fortrabbit', '--force' => true])->assertSuccessful();
+    $this->artisan('generate:pipeline', ['provider' => 'bitbucket', 'host' => 'fortrabbit', '--force' => true])->assertSuccessful();
+
+    $workflow = (string) file_get_contents(base_path('.github/workflows/ci.yml'));
+    $pipeline = (string) file_get_contents(base_path('bitbucket-pipelines.yml'));
+
+    expect($workflow)->toContain('uses: IGNE-Agency/github-workflows/.github/workflows/laravel-checks.yml@v1')
+        ->and($workflow)->toContain('needs: [checks, build, test]')
+        ->and($workflow)->not->toContain('lint.sh')
+        ->and($pipeline)->toContain('- step: *lint');
+
+    @unlink($fixture);
+});
+
+test('shared_checks set to null keeps the lint job for a project with pint and larastan', function (): void {
+    config()->set('boot-up.pipeline.shared_checks', null);
+
+    $fixture = sys_get_temp_dir().'/boot-up-larastan-composer-'.bin2hex(random_bytes(4)).'.json';
+    file_put_contents($fixture, json_encode([
+        'require-dev' => ['laravel/pint' => '^1.27', 'larastan/larastan' => '^3.0'],
+    ]));
+
+    app()->singleton(ComposerJson::class, fn () => new ComposerJson($fixture));
+
+    $this->artisan('generate:pipeline', ['provider' => 'github', 'host' => 'fortrabbit'])->assertSuccessful();
+
+    $workflow = (string) file_get_contents(base_path('.github/workflows/ci.yml'));
+
+    expect($workflow)->toContain('run: bash scripts/ci/lint.sh')
+        ->and($workflow)->not->toContain('laravel-checks.yml');
+
+    @unlink($fixture);
+});
+
 test('a custom generator registered in config is selectable and its files are honored', function (): void {
     config()->set('boot-up.pipeline.generators', ['static' => StaticPipelineGenerator::class]);
 

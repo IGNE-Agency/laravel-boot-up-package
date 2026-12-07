@@ -15,12 +15,15 @@ final readonly class PipelineConfig
         'main' => 'production',
     ];
 
+    public const string DEFAULT_SHARED_CHECKS = 'IGNE-Agency/github-workflows/.github/workflows/laravel-checks.yml@v1';
+
     /**
      * @param  array<string, string>  $branchEnvironments  git branch => deployment environment name
      * @param  array<string, class-string>  $generators  provider key => PipelineGenerator class; wins over built-ins
      * @param  array<mixed>  $steps  raw extra-step config, validated per run against the chosen provider
      * @param  array<mixed>  $files  raw extra-file config
      * @param  array<string, scalar|null>  $env  .env.pipeline overrides, merged over the generated template
+     * @param  string|null  $sharedChecks  reusable Pint + Larastan workflow for GitHub; null keeps the lint job
      */
     public function __construct(
         public array $branchEnvironments = self::DEFAULT_BRANCH_ENVIRONMENTS,
@@ -29,6 +32,7 @@ final readonly class PipelineConfig
         public array $files = [],
         public ?bool $composerAuth = null,
         public array $env = [],
+        public ?string $sharedChecks = self::DEFAULT_SHARED_CHECKS,
     ) {}
 
     public static function fromRepository(Repository $config): self
@@ -45,6 +49,7 @@ final readonly class PipelineConfig
             // null = auto-detect (Nova); an explicit bool forces it on/off.
             composerAuth: $composerAuth === null ? null : (bool) $composerAuth,
             env: (array) $config->get('boot-up.pipeline.env', []),
+            sharedChecks: $config->get('boot-up.pipeline.shared_checks', self::DEFAULT_SHARED_CHECKS),
         );
     }
 

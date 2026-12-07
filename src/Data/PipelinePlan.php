@@ -15,6 +15,7 @@ final readonly class PipelinePlan
 {
     /**
      * @param  array<string, string>  $branchEnvironments  git branch => deployment environment name
+     * @param  string|null  $sharedChecks  reusable Pint + Larastan workflow that replaces the lint job on GitHub
      */
     public function __construct(
         public DeploymentPlan $deployment,
@@ -26,6 +27,7 @@ final readonly class PipelinePlan
         public string $envFile = '.env.pipeline',
         public DeployHookHost $host = DeployHookHost::Webhook,
         public PipelineExtensions $extensions = new PipelineExtensions,
+        public ?string $sharedChecks = null,
     ) {}
 
     /**
@@ -53,6 +55,7 @@ final readonly class PipelinePlan
             $this->envFile,
             $this->host,
             $extensions,
+            $this->sharedChecks,
         );
     }
 }

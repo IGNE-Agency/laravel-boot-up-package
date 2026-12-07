@@ -290,6 +290,38 @@ test('a project without pint gets no lint job and deploys wait on build and test
         ->and($yaml)->toContain('needs: [build, test]');
 });
 
+test('shared checks replace the lint job with a call to the reusable workflow that deploys wait on', function (): void {
+    $plan = githubPipelinePlan(['sharedChecks' => 'acme/workflows/.github/workflows/laravel-checks.yml@v1']);
+    $yaml = githubWorkflow($plan);
+
+    expect($yaml)->toContain(<<<'YAML'
+  checks:
+    name: Checks
+    uses: acme/workflows/.github/workflows/laravel-checks.yml@v1
+    with:
+      php-version: '8.4'
+    secrets:
+      composer-auth: ${{ secrets.COMPOSER_AUTH }}
+
+  build:
+YAML)
+        ->and($yaml)->not->toContain('lint:')
+        ->and($yaml)->not->toContain('lint.sh')
+        ->and($yaml)->toContain('needs: [checks, build, test]')
+        ->and(implode("\n", githubGenerator()->notes($plan)))->toContain('require the Checks, Build and Test checks.')
+        ->and(githubGenerator()->anchors($plan))->toBe(['build', 'test', 'deploy']);
+});
+
+test('shared checks pass no secrets without composer auth', function (): void {
+    $yaml = githubWorkflow(githubPipelinePlan([
+        'sharedChecks' => 'acme/workflows/.github/workflows/laravel-checks.yml@v1',
+        'composerAuth' => false,
+    ]));
+
+    expect($yaml)->toContain('uses: acme/workflows/.github/workflows/laravel-checks.yml@v1')
+        ->and($yaml)->not->toContain('secrets:');
+});
+
 test('custom branches drive the triggers and the per-environment deploy jobs', function (): void {
     $yaml = githubWorkflow(githubPipelinePlan([
         'branchEnvironments' => ['main' => 'production'],
